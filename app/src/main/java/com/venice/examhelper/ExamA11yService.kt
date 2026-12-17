@@ -17,6 +17,7 @@ class ExamA11yService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val strip by lazy { AnswerStrip(this) }
     private var pending: Runnable? = null
     private var lastPkg = ""
     private var busy = false
@@ -36,13 +37,11 @@ class ExamA11yService : AccessibilityService() {
         if (pkg == packageName) return
         if (pkg.startsWith("com.google.android.inputmethod")) return
 
-        // --- lapis 1 & 2: sinyal dari systemui (dialog pinning / teks "disematkan")
         if (pkg == "com.android.systemui" && isPinningSignal(e) && targetForeground()) {
             onPinningDetected()
             return
         }
 
-        // --- lapis 3: navbar hilang = pinning beneran aktif
         if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             val now = hasNavBar()
             if (navBarWasPresent && !now && targetForeground()) onPinningDetected()
@@ -57,7 +56,6 @@ class ExamA11yService : AccessibilityService() {
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 lastPkg = pkg
-                if (!PointerService.running) runCatching { PointerService.start(this) }
                 schedule(1000)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> schedule(800)
@@ -100,10 +98,8 @@ class ExamA11yService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - pinCooldown < 6000) return
         pinCooldown = now
-
         lastPkg = currentForegroundPackage() ?: lastPkg
-        PointerService.armed = true
-        toast("proses…")
+        publish("proses…")
         handler.postDelayed({ doRead(force = true) }, 30)
     }
 
@@ -130,36 +126,34 @@ class ExamA11yService : AccessibilityService() {
     }
 
     private fun doRead(force: Boolean) {
-        if (!force && !PointerService.armed) return
         if (busy) {
-            if (force) toast("gagal: masih proses")
+            if (force) publish("gagal: masih proses")
             return
         }
         val pkg = lastPkg.ifEmpty {
-            if (force) toast("gagal: app gak kebaca")
+            if (force) publish("gagal: app gak kebaca")
             return
         }
         val root = findRoot(pkg)
         if (root == null) {
-            if (force) toast("gagal: tree kosong")
+            if (force) publish("gagal: tree kosong")
             return
         }
         val text = TreeReader.collect(root)
         if (text.length < 25) {
-            if (force) toast("gagal: teks pendek")
+            if (force) publish("gagal: teks pendek")
             return
         }
 
         val h = TreeStore.hash(text)
         if (TreeStore.lastHash(this, pkg) == h) {
-            if (force) toast("gagal: tree sama")
-            PointerService.setStatus("tree sama · skip")
+            if (force) publish("gagal: tree sama")
             return
         }
         TreeStore.setLastHash(this, pkg, h)
 
         busy = true
-        PointerService.setStatus("mikir…")
+        publish("mikir…")
 
         AiClient.ask(this, text) { res ->
             handler.post {
@@ -167,16 +161,12 @@ class ExamA11yService : AccessibilityService() {
                 res.onSuccess { raw ->
                     val a = AnswerParser.parse(raw)
                     if (a != null) {
-                        val label = if (a.text.isEmpty()) a.letter else "${a.letter}. ${a.text}"
-                        PointerService.setStatus(label)
-                        toast("Jawaban: $label")
+                        publish(if (a.text.isEmpty()) a.letter else "${a.letter}. ${a.text}")
                     } else {
-                        toast("gagal: jawaban gak kebaca")
-                        PointerService.setStatus("gagal parse")
+                        publish("gagal: jawaban gak kebaca")
                     }
                 }.onFailure {
-                    toast("gagal: ${it.message?.take(70)}")
-                    PointerService.setStatus("gagal ai")
+                    publish("gagal: ${it.message?.take(70)}")
                 }
             }
         }
@@ -190,16 +180,21 @@ class ExamA11yService : AccessibilityService() {
         null
     }
 
+    private fun publish(msg: String) {
+        if (!strip.show(msg)) toast(msg)
+    }
+
     private fun toast(msg: String) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastToast < 800) return
         lastToast = now
-        Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
+        Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroy() {
         instance = null
         handler.removeCallbacksAndMessages(null)
+        strip.destroy()
         super.onDestroy()
     }
 }
