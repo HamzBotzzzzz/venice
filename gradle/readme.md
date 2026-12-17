@@ -1,0 +1,14 @@
+settings.gradle.kts
+build.gradle.kts
+gradle.properties
+.github/workflows/build.yml
+app/build.gradle.kts
+app/src/main/AndroidManifest.xml
+app/src/main/res/xml/a11y_config.xml
+app/src/main/res/layout/pointer.xml
+app/src/main/res/layout/activity_main.xml
+app/src/main/res/drawable/bg_pointer.xml
+app/src/main/res/drawable/ic_launcher.xml
+app/src/main/res/values/strings.xml
+app/src/main/res/values/themes.xml
+app/src/main/java/com/venice/examhelper/*.kt
