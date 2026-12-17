@@ -50,7 +50,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         info.text = if (ExamA11yService.instance != null)
-            "Accessibility: AKTIF — di apk ujian tekan VOLUME ATAS"
+            "Accessibility: AKTIF — Vol atas jawab · Vol bawah batal · getar sebagai feedback"
         else "Accessibility: BELUM — aktifkan dulu"
     }
 }
