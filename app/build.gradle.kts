@@ -19,6 +19,7 @@ android {
             propsFile.inputStream().use { props.load(it) }
         }
         val apiKey = props.getProperty("GEMINI_API_KEY", "")
+            .ifEmpty { System.getenv("GEMINI_API_KEY") ?: "" }
         buildConfigField("String", "GEMINI_API_KEY", "\"$apiKey\"")
 
         applicationId = "com.venice.examhelper"
