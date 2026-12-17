@@ -22,6 +22,10 @@ android {
             .ifEmpty { System.getenv("GEMINI_API_KEY") ?: "" }
         buildConfigField("String", "GEMINI_API_KEY", "\"$apiKey\"")
 
+        val groqApiKey = props.getProperty("GROQ_API_KEY", "")
+            .ifEmpty { System.getenv("GROQ_API_KEY") ?: "" }
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKey\"")
+
         applicationId = "com.venice.examhelper"
         minSdk = 26
         targetSdk = 34
