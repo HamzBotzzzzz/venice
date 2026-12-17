@@ -4,10 +4,22 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        buildConfig = true
+    }
+
     namespace = "com.venice.examhelper"
     compileSdk = 34
 
     defaultConfig {
+        val props = java.util.Properties()
+        val propsFile = rootProject.file("local.properties")
+        if (propsFile.exists()) {
+            propsFile.inputStream().use { props.load(it) }
+        }
+        val apiKey = props.getProperty("GEMINI_API_KEY", "")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$apiKey\"")
+
         applicationId = "com.venice.examhelper"
         minSdk = 26
         targetSdk = 34
