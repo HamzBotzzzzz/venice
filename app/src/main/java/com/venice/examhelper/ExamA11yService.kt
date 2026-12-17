@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -18,8 +19,9 @@ class ExamA11yService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val strip by lazy { AnswerStrip(this) }
-    private var pending: Runnable? = null
     private var lastPkg = ""
+    private var armed = false
+    private var consumeUp = false
     private var busy = false
     private var navBarWasPresent = false
     private var pinCooldown = 0L
@@ -31,6 +33,27 @@ class ExamA11yService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    // ---------- tombol volume atas ----------
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP) return false
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount > 0) return consumeUp
+            if (!armed) return false
+            consumeUp = true
+            lastPkg = currentForegroundPackage() ?: lastPkg
+            doRead(force = true)
+            return true
+        }
+
+        if (event.action == KeyEvent.ACTION_UP && consumeUp) {
+            consumeUp = false
+            return true
+        }
+        return false
+    }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
@@ -51,14 +74,19 @@ class ExamA11yService : AccessibilityService() {
         if (pkg == "com.android.systemui") return
 
         val watch = Prefs.watchPackages(this)
-        if (watch.isNotEmpty() && watch.none { pkg == it }) return
+        val isTarget = watch.isEmpty() || watch.contains(pkg)
 
-        when (e.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (isTarget) {
                 lastPkg = pkg
-                schedule(1000)
+                if (!armed) {
+                    armed = true
+                    publish("siap · tekan volume atas")
+                }
+            } else if (watch.isNotEmpty()) {
+                armed = false
+                consumeUp = false
             }
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> schedule(800)
         }
     }
 
@@ -98,9 +126,9 @@ class ExamA11yService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - pinCooldown < 6000) return
         pinCooldown = now
+        armed = true
         lastPkg = currentForegroundPackage() ?: lastPkg
-        publish("proses…")
-        handler.postDelayed({ doRead(force = true) }, 30)
+        publish("siap · tekan volume atas")
     }
 
     // ---------- baca tree ----------
@@ -118,42 +146,35 @@ class ExamA11yService : AccessibilityService() {
         null
     }
 
-    private fun schedule(delay: Long) {
-        pending?.let { handler.removeCallbacks(it) }
-        val r = Runnable { doRead(force = false) }
-        pending = r
-        handler.postDelayed(r, delay)
-    }
-
     private fun doRead(force: Boolean) {
         if (busy) {
-            if (force) publish("gagal: masih proses")
+            publish("gagal: masih proses")
             return
         }
         val pkg = lastPkg.ifEmpty {
-            if (force) publish("gagal: app gak kebaca")
+            publish("gagal: app gak kebaca")
             return
         }
         val root = findRoot(pkg)
         if (root == null) {
-            if (force) publish("gagal: tree kosong")
+            publish("gagal: tree kosong")
             return
         }
         val text = TreeReader.collect(root)
         if (text.length < 25) {
-            if (force) publish("gagal: teks pendek")
+            publish("gagal: teks pendek")
             return
         }
 
         val h = TreeStore.hash(text)
         if (TreeStore.lastHash(this, pkg) == h) {
-            if (force) publish("gagal: tree sama")
+            publish("tree sama · skip")
             return
         }
         TreeStore.setLastHash(this, pkg, h)
 
         busy = true
-        publish("mikir…")
+        publish("proses…")
 
         AiClient.ask(this, text) { res ->
             handler.post {
@@ -181,7 +202,8 @@ class ExamA11yService : AccessibilityService() {
     }
 
     private fun publish(msg: String) {
-        if (!strip.show(msg)) toast(msg)
+        strip.show(msg)
+        toast(msg)
     }
 
     private fun toast(msg: String) {
