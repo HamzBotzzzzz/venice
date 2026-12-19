@@ -244,13 +244,22 @@ class ExamA11yService : AccessibilityService() {
             publish("gagal: tree kosong", VIBE_FAIL)
             return
         }
-        val text = TreeReader.collect(root)
+        val text = try {
+            TreeReader.collect(root)
+        } catch (t: Throwable) {
+            publish("gagal: baca layar", VIBE_FAIL)
+            return
+        }
         if (text.length < 25) {
             publish("gagal: teks pendek", VIBE_FAIL)
             return
         }
 
-        val h = TreeStore.hash(text)
+        val h = try {
+            TreeStore.hash(text)
+        } catch (t: Throwable) {
+            "h${SystemClock.elapsedRealtime()}"
+        }
 
         val cached = cache[h]
         if (cached != null) {

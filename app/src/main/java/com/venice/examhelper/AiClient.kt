@@ -28,7 +28,13 @@ object AiClient {
 
     fun ask(ctx: Context, treeText: String, cb: (Result<String>) -> Unit): Call {
         val prompt = PREFIX + treeText.take(1500)
-        val url = "$FAA_URL?query=" + URLEncoder.encode(prompt, "UTF-8")
+        val url = try {
+            FAA_URL + "?query=" + URLEncoder.encode(prompt, "UTF-8")
+        } catch (t: Throwable) {
+            cb(Result.failure(IOException("encode")))
+            // dummy call yang sudah cancelled — jangan dipakai
+            return http.newCall(Request.Builder().url(FAA_URL).build()).apply { cancel() }
+        }
 
         val req = Request.Builder()
             .url(url)
